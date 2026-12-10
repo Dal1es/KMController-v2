@@ -4,33 +4,53 @@ name: Build KM Controller
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
 
 jobs:
   build:
     runs-on: macos-15
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build iOS app
+      - name: Find Xcode Project
         run: |
+          echo "Repository files:"
+          find . -maxdepth 5 -print
+
+          PROJECT_PATH=$(find . -type d -name "*.xcodeproj" -print -quit)
+
+          if [ -z "$PROJECT_PATH" ]; then
+            echo "ERROR: Xcode project not found!"
+            exit 1
+          fi
+
+          echo "Found project: $PROJECT_PATH"
+          echo "PROJECT_PATH=$PROJECT_PATH" >> "$GITHUB_ENV"
+
+      - name: Build KM Controller
+        run: |
+          PROJECT_NAME=$(basename "$PROJECT_PATH" .xcodeproj)
+
           xcodebuild \
-            -project KMController.xcodeproj \
-            -scheme KMController \
+            -project "$PROJECT_PATH" \
+            -scheme "$PROJECT_NAME" \
             -sdk iphoneos \
             -configuration Release \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Package app
+      - name: Package App
         run: |
           cd build/Build/Products/Release-iphoneos
-          zip -r "$GITHUB_WORKSPACE/KMController-unsigned-app.zip" KMController.app
+          zip -r "$GITHUB_WORKSPACE/KMController-unsigned-app.zip" *.app
 
-      - name: Upload artifact
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KMController-unsigned-app
+          name: KMController-build
           path: KMController-unsigned-app.zip
